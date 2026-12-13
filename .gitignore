@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.DS_Store
+data/
+/src-tauri/binaries/
+/src-tauri/gen/schemas/
+/src-tauri/target/
