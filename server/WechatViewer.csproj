@@ -14,7 +14,9 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(DesktopBundle)' == 'true'">
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
-    <EmbeddedResource Include="../frontend/dist/**/*" Link="desktop-web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- LogicalName normalizes manifest separators. Absolute item paths also invalidate the old manifest cache, which ignores metadata. -->
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/../frontend/dist/**/*"
+                      LogicalName="desktop-web/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Update="appsettings.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
   <Target Name="VerifyDesktopFrontend" BeforeTargets="PrepareForBuild" Condition="'$(DesktopBundle)' == 'true'">
