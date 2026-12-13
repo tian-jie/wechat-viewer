@@ -5,8 +5,21 @@ using Microsoft.Extensions.FileProviders;
 var desktop = DesktopSession.Create(args);
 var builder = desktop is null ? WebApplication.CreateBuilder(args) : desktop.CreateBuilder();
 builder.Services.AddProblemDetails();
+if (desktop is null)
+    WebLogin.AddServices(builder.Services);
 
 var app = builder.Build();
+var password = desktop is null ? app.Configuration["password"] : null;
+var passwordSwitch = Array.FindIndex(args, arg => arg.Equals("--password", StringComparison.OrdinalIgnoreCase));
+var missingPasswordValue = passwordSwitch >= 0 &&
+    (passwordSwitch == args.Length - 1 || args[passwordSwitch + 1].StartsWith("--", StringComparison.Ordinal));
+if (desktop is null && (missingPasswordValue ||
+    ((password is not null || app.Configuration.GetValue<bool>("WebLogin:Required")) && string.IsNullOrWhiteSpace(password))))
+{
+    app.Logger.LogCritical("请通过 --password <密码> 设置非空的网页登录密码。");
+    return 1;
+}
+
 var archive = new Archive(Path.GetFullPath(
     desktop?.ArchivePath ?? app.Configuration["Archive:Path"] ?? "../../wechat-archive/wxarchive_data",
     app.Environment.ContentRootPath));
@@ -25,6 +38,8 @@ app.Use(async (context, next) =>
 });
 if (desktop is not null)
     app.Use(desktop.Authorize);
+else if (password is not null)
+    WebLogin.Use(app, password);
 
 app.MapGet("/api/sessions", () => archive.Sessions());
 app.MapGet("/api/messages", (string talker, string? before, string? through, int? limit) =>

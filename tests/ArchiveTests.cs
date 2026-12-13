@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
 namespace WechatViewer.Tests;
@@ -88,6 +90,85 @@ public sealed class ArchiveTests(ArchiveFixture archive) : IClassFixture<Archive
         Assert.True(script.Success, "入口页面未引用构建后的 JavaScript。");
         using var asset = await client.GetAsync(script.Groups[1].Value);
         Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
+    }
+
+    [Fact]
+    public async Task AcceptsTheConfiguredLanHost()
+    {
+        using var client = archive.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/sessions");
+        request.Headers.Host = "192.168.31.250:9080";
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PasswordLoginProtectsTheFrontendAndArchive()
+    {
+        const string password = "fixture password & +";
+        await using var protectedApp = archive.WithWebHostBuilder(builder => builder.UseSetting("password", password));
+        using var client = protectedApp.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var index = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.Redirect, index.StatusCode);
+        Assert.Equal("/login", index.Headers.Location?.OriginalString);
+        using var sessions = await client.GetAsync("/api/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, sessions.StatusCode);
+        using var media = await client.GetAsync("/api/media/photo.png");
+        Assert.Equal(HttpStatusCode.Unauthorized, media.StatusCode);
+
+        using var noToken = await SubmitPassword(client, password, "");
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        var token = await ReadLoginToken(client);
+        using var wrong = await SubmitPassword(client, "incorrect", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        Assert.Contains("密码错误", await wrong.Content.ReadAsStringAsync());
+        using var stillLocked = await client.GetAsync("/api/sessions");
+        Assert.Equal(HttpStatusCode.Unauthorized, stillLocked.StatusCode);
+
+        using var success = await SubmitPassword(client, password, token);
+        Assert.Equal(HttpStatusCode.Redirect, success.StatusCode);
+        Assert.Equal("/", success.Headers.Location?.OriginalString);
+        using var unlocked = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, unlocked.StatusCode);
+        Assert.NotEmpty(await Read<Session[]>(client, "/api/sessions"));
+        using var unlockedMedia = await client.GetAsync("/api/media/photo.png");
+        Assert.Equal(HttpStatusCode.OK, unlockedMedia.StatusCode);
+    }
+
+    [Fact]
+    public async Task LimitsRepeatedPasswordAttempts()
+    {
+        await using var protectedApp = archive.WithWebHostBuilder(builder => builder.UseSetting("password", "fixture password"));
+        using var client = protectedApp.CreateClient();
+        var token = await ReadLoginToken(client);
+        for (var i = 0; i < 10; i++)
+        {
+            using var failed = await SubmitPassword(client, "incorrect", token);
+            Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
+        }
+
+        using var limited = await SubmitPassword(client, "incorrect", token);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    private static async Task<string> ReadLoginToken(HttpClient client)
+    {
+        using var page = await client.GetAsync("/login");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var token = Regex.Match(await page.Content.ReadAsStringAsync(), "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"");
+        Assert.True(token.Success);
+        return token.Groups[1].Value;
+    }
+
+    private static async Task<HttpResponseMessage> SubmitPassword(HttpClient client, string password, string token)
+    {
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["password"] = password,
+            ["__RequestVerificationToken"] = token,
+        });
+        return await client.PostAsync("/login", form);
     }
 
     private static string Encode(string value) => Uri.EscapeDataString(value);

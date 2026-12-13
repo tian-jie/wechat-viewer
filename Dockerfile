@@ -18,7 +18,8 @@ WORKDIR /app/server
 COPY --from=backend /publish/ ./
 COPY --from=frontend /build/dist/ /app/frontend/dist/
 ENV URLS=http://0.0.0.0:5080 \
-    Archive__Path=/data
+    Archive__Path=/data \
+    WebLogin__Required=true
 EXPOSE 5080
 USER $APP_UID
 ENTRYPOINT ["dotnet", "WechatViewer.dll"]
