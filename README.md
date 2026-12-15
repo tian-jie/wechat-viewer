@@ -2,6 +2,12 @@
 
 一个本机只读的微信归档浏览器。后端使用 ASP.NET Core / .NET 10，前端使用 Vue 3 和 TDesign，布局参考微信桌面版。
 
+# 最简单的用法
+1. 用微信解密工具，将加密的微信数据库，解密成 sqlite db 数据库文件和 media/ 目录，可以参考 https://github.com/tian-jie/my-wechat
+2. 打开本程序，release 里有各种平台的包，下载下来后打开程序，目录选择解密的 sqlite db 和 media 目录所在的那个目录。就可以查看备份出来的微信聊天记录了。
+3. 如果需要增量备份，可以继续参考 https://github.com/tian-jie/my-wechat，再次备份出，但注意要基于上次的 sqlite db 和 media 目录，把解密数据放在这个目录下，再次做导出 (export)，这样就可以得到一个完整的 sqlite db 和完整的 media 目录，再用本软件打开这个目录即可查看所有的聊天记录了。
+
+
 ## 启动
 
 需要 .NET 10 SDK 和 Node.js 22.12+（或 20.19+）。在本项目根目录执行：
